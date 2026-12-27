@@ -104,8 +104,9 @@
       <h2 id="notes-title">How it works</h2>
       <p>
         These 198 snapshots were collected every 15 minutes from 15 Dec 23:30 to 18 Dec
-        00:45 UTC. A scheduled GitHub Action appends live captures to <code>archive/</code>,
-        runs the test suite and commits each one. The CLI filters rows whose
+        00:45 UTC; this interactive explorer stays pinned to that captured window while a
+        scheduled GitHub Action appends ongoing live captures to <code>archive/</code> in the
+        repository. The CLI filters rows whose
         <code>fromDate</code> and <code>toDate</code> cover the requested snapshot, then
         collapses runs of identical state into events.
       </p>
