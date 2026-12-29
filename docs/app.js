@@ -195,7 +195,7 @@ function renderLiveSummary() {
 
   if (!live) {
     headline.textContent = "Live archive metadata is not loaded.";
-    note.textContent = "Run python3 build_site.py to generate docs/live.json from archive/.";
+    note.textContent = "Fetch the data branch into archive/ and run python3 build_site.py to generate docs/live.json.";
     return;
   }
 
@@ -542,7 +542,7 @@ function selectDataset(key, options = {}) {
     ? "Live scheduled archive"
     : "Captured archive (Dec 15–18 fixture)";
   $("replay-meta").textContent = isLive
-    ? "Live captures from archive/ · irregular GitHub Actions cron cadence"
+    ? "Live captures from the data branch · irregular GitHub Actions cron cadence"
     : "Filtered from the same snapshots as the CLI";
 
   if (isLive) {

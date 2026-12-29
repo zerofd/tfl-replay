@@ -37,7 +37,7 @@
       <div id="live-summary" class="panel live-panel" aria-live="polite">
         <div class="live-head">
           <div>
-            <p class="live-eyebrow">Live scheduled archive · <code>archive/</code></p>
+            <p class="live-eyebrow">Live scheduled archive · <code>data</code> branch</p>
             <p id="live-headline" class="live-headline">Loading live archive status…</p>
           </div>
           <div id="live-actions" class="live-actions"></div>
@@ -132,7 +132,7 @@
         (<code>fixtures/archive-2026-12-15</code>, 15-minute cadence from 15 Dec 23:30 to
         18 Dec 00:45 UTC) so the documented London Bridge and Liverpool Street contradictions
         remain reproducible. Alongside it, a scheduled GitHub Action appends fresh live
-        snapshots to <code>archive/</code>, rebuilds <code>docs/live.json</code>, and
+        snapshots to the orphan <code>data</code> branch, rebuilds <code>docs/live.json</code>, and
         redeploys this page automatically; GitHub Actions cron throttling introduces
         multi-hour gaps between live captures, which are disclosed explicitly and never
         extrapolated across.

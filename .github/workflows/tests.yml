@@ -36,4 +36,4 @@ jobs:
       - name: Check explorer data is current
         run: |
           python build_site.py
-          git diff --exit-code -- docs/data.json docs/live.json
+          git diff --exit-code -- docs/data.json

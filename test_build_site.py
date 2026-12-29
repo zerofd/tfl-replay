@@ -91,34 +91,49 @@ class BuildLiveSiteTests(unittest.TestCase):
     def setUpClass(cls):
         cls.live = build_site.build_live_data()
 
-    def test_live_archive_invariants(self):
-        meta = self.live["meta"]
-        self.assertGreaterEqual(meta["snapshots"], 49)
-        self.assertEqual(len(self.live["frames"]), meta["replay_snapshots"])
+    def _assert_live_invariants(self, dataset):
+        meta = dataset["meta"]
+        self.assertGreaterEqual(meta["snapshots"], 0)
+        self.assertEqual(len(dataset["frames"]), meta["replay_snapshots"])
         self.assertLessEqual(meta["replay_snapshots"], build_site.LIVE_REPLAY_LIMIT)
-        self.assertEqual(len(self.live["frame_notices"]), len(self.live["frames"]))
+        self.assertEqual(len(dataset["frame_notices"]), len(dataset["frames"]))
         self.assertLessEqual(meta["complete_snapshots"], meta["snapshots"])
         self.assertLessEqual(meta["lifts_snapshots"], meta["snapshots"])
-        self.assertEqual(meta["total_episodes"], len(self.live["episodes"]))
+        self.assertEqual(meta["total_episodes"], len(dataset["episodes"]))
         self.assertEqual(meta["modes"], list(tfl_replay.MODES))
+        if meta["snapshots"] > 0:
+            self.assertIsNotNone(meta["first"])
+            self.assertIsNotNone(meta["last"])
+            self.assertGreater(meta["replay_snapshots"], 0)
 
-        station_count = len(self.live["stations"])
+        station_count = len(dataset["stations"])
         mode_count = len(meta["modes"])
-        text_count = len(self.live["texts"])
-        for rows in self.live["frame_notices"]:
+        text_count = len(dataset["texts"])
+        for rows in dataset["frame_notices"]:
             for station_idx, mode_idx, label_idx, text_idx in rows:
                 self.assertLess(station_idx, station_count)
                 self.assertLess(mode_idx, mode_count)
-                self.assertLess(label_idx, len(self.live["stations"][station_idx]["labels"]))
+                self.assertLess(label_idx, len(dataset["stations"][station_idx]["labels"]))
                 self.assertLess(text_idx, text_count)
 
-        for episode in self.live["episodes"]:
+        for episode in dataset["episodes"]:
             self.assertTrue(episode["notices"])
             self.assertTrue(episode["places"])
             if episode["from_index"] is not None:
                 self.assertIsNotNone(episode["to_index"])
                 self.assertLessEqual(episode["from_index"], episode["to_index"])
-                self.assertLess(episode["to_index"], len(self.live["frames"]))
+                self.assertLess(episode["to_index"], len(dataset["frames"]))
+
+    def test_live_archive_invariants(self):
+        self._assert_live_invariants(self.live)
+
+    def test_live_builder_on_bundled_fixture(self):
+        dataset = build_site.build_live_data(tfl_replay.BUNDLED_ARCHIVE)
+        self._assert_live_invariants(dataset)
+        self.assertEqual(dataset["meta"]["snapshots"], 198)
+        self.assertEqual(dataset["meta"]["replay_snapshots"], 198)
+        self.assertEqual(dataset["meta"]["total_episodes"], 2)
+        self.assertTrue(dataset["ledger_top"])
 
     def test_empty_live_archive(self):
         with tempfile.TemporaryDirectory() as tmp:

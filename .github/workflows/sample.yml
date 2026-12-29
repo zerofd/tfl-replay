@@ -16,7 +16,16 @@ jobs:
   sample:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code (main)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout live archive (data)
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: archive
 
       - uses: actions/setup-python@v5
         with:
@@ -25,20 +34,21 @@ jobs:
       - name: Capture snapshot
         run: python tfl_replay.py sample --archive archive
 
-      - name: Rebuild explorer data
+      - name: Verify explorer build
         run: python build_site.py
 
       - name: Run tests
         run: python -m unittest -v
 
-      - name: Commit snapshot
+      - name: Commit snapshot to data branch
+        working-directory: archive
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add archive docs/live.json
+          git add sample-*.json.gz
           if git diff --cached --quiet; then
             echo "No new snapshot"
           else
             git commit -m "Add TfL snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
+            git push origin HEAD:data
           fi

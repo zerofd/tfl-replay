@@ -8,7 +8,6 @@ on:
       - "build_site.py"
       - "tfl_replay.py"
       - "fixtures/**"
-      - "archive/**"
       - ".github/workflows/pages.yml"
   workflow_run:
     workflows: ["sample-tfl-feeds"]
@@ -32,9 +31,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout code (main)
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          persist-credentials: false
+
+      - name: Checkout live archive (data)
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: archive
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -43,8 +51,10 @@ jobs:
       - name: Rebuild explorer data
         run: python build_site.py
 
-      - name: Check generated data is current
-        run: git diff --exit-code -- docs/data.json docs/live.json
+      - name: Verify fixture and live explorer data
+        run: |
+          git diff --exit-code -- docs/data.json
+          python -c "import json, pathlib; d = json.loads(pathlib.Path('docs/live.json').read_text(encoding='utf-8')); assert d['meta']['snapshots'] >= 49, d['meta']"
 
       - uses: actions/configure-pages@v5
 
