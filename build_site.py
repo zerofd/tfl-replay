@@ -1,4 +1,4 @@
-"""Build docs/data.json for the static archive explorer."""
+"""Build docs/data.json (frozen fixture) and docs/live.json (live archive)."""
 import json
 import re
 from pathlib import Path
@@ -7,16 +7,21 @@ from tfl_replay import (
     ATTRIBUTION,
     BUNDLED_ARCHIVE,
     GAP,
+    LIVE_ARCHIVE,
     MODES,
     _active_rows,
     _same_station,
     coverage,
     find_conflicts,
     load_archive,
+    step_free_ledger,
 )
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "docs" / "data.json"
+LIVE_OUT = HERE / "docs" / "live.json"
+LIVE_REPLAY_LIMIT = 200
+LIVE_LEDGER_TOP = 10
 SUFFIX_RE = re.compile(
     r"\s+(?:(?:underground|rail|dlr|overground|elizabeth line)\s+)?station$", re.I
 )
@@ -193,18 +198,193 @@ def build_data(root=BUNDLED_ARCHIVE):
     }
 
 
-def main():
-    data = build_data()
+def _live_frame_rows(window, prior_captured):
+    rows = []
+    previous = prior_captured
+    for item in window:
+        frame = item["frame"]
+        gap_before = previous is not None and item["captured"] - previous > GAP
+        rows.append({
+            "at": item["captured"].isoformat(),
+            "source": item["path"].name,
+            "missing": sorted(set(MODES) - set(frame["feeds"])),
+            "failed": sorted(frame.get("errors", {})),
+            "lifts": isinstance(frame.get("lifts"), dict),
+            "gap_before": bool(gap_before),
+        })
+        previous = item["captured"]
+    return rows
+
+
+def _compact_frame_notices(active_by_frame, stations):
+    mode_to_index = {mode: index for index, mode in enumerate(MODES)}
+    label_lookup = {
+        label: (station_idx, label_idx)
+        for station_idx, station in enumerate(stations)
+        for label_idx, label in enumerate(station["labels"])
+    }
+    compact = []
+    for by_label in active_by_frame:
+        rows = []
+        for label, notices in by_label.items():
+            station_idx, label_idx = label_lookup[label]
+            for mode, _common, text_id in notices:
+                rows.append([station_idx, mode_to_index[mode], label_idx, text_id])
+        rows.sort()
+        compact.append(rows)
+    return compact
+
+
+def build_live_data(root=LIVE_ARCHIVE, replay_limit=LIVE_REPLAY_LIMIT):
+    """Build compact live-archive summary and rolling replay dataset."""
+    frames = load_archive(root)
+    cover = coverage(root)
+    ledger = step_free_ledger(root)
+    raw_episodes = find_conflicts(root)["episodes"]
+
+    if not frames:
+        return {
+            "meta": {
+                "snapshots": 0,
+                "first": None,
+                "last": None,
+                "interval_minutes": cover["interval_minutes"],
+                "complete_snapshots": 0,
+                "missing_snapshots": 0,
+                "failed_snapshots": 0,
+                "lifts_snapshots": 0,
+                "gap_count": 0,
+                "total_episodes": 0,
+                "stations_with_outages": 0,
+                "replay_snapshots": 0,
+                "replay_first": None,
+                "replay_last": None,
+                "replay_limit": replay_limit,
+                "modes": list(MODES),
+                "attribution": ATTRIBUTION,
+            },
+            "frames": [],
+            "texts": [],
+            "stations": [],
+            "frame_notices": [],
+            "episodes": [],
+            "ledger_top": [],
+        }
+
+    if replay_limit is not None and len(frames) > replay_limit:
+        offset = len(frames) - replay_limit
+        window = frames[offset:]
+        prior_captured = frames[offset - 1]["captured"]
+    else:
+        window = frames
+        prior_captured = None
+
+    frame_rows = _live_frame_rows(window, prior_captured)
+    active_by_frame, texts, names = _collect_active(window)
+    stations = [
+        {**group, "conflict_ids": []}
+        for group in _station_groups(names)
+    ]
+    frame_notices = _compact_frame_notices(active_by_frame, stations)
+
+    by_time = {item["captured"].isoformat(): index for index, item in enumerate(window)}
+    episodes = []
+    for episode in raw_episodes:
+        from_index = by_time.get(episode["first_observed"])
+        to_index = by_time.get(episode["last_observed"])
+        replay_station = _episode_station(stations, episode["stations"])
+        fallback_name = (
+            min(
+                (_display(label) for label in episode["stations"]),
+                key=lambda value: (len(value), value),
+            )
+            if episode["stations"]
+            else None
+        )
+        episodes.append({
+            **episode,
+            "from_index": from_index,
+            "to_index": to_index,
+            "replay_station": (
+                replay_station["name"] if replay_station else fallback_name
+            ),
+        })
+    for index, episode in enumerate(episodes):
+        if episode["from_index"] is None or episode["to_index"] is None:
+            continue
+        for station in stations:
+            if set(station["labels"]) & set(episode["stations"]):
+                station["conflict_ids"].append(index)
+
+    ledger_top = [
+        {
+            "station": row["station"],
+            "observed_slots": row["observed_slots"],
+            "fault_or_staffing_slots": row["fault_or_staffing_slots"],
+            "planned_works_slots": row["planned_works_slots"],
+            "structured_lift_slots": row["structured_lift_slots"],
+            "conflict_episodes": row["conflict_episodes"],
+            "last_observed": row["last_observed"],
+        }
+        for row in ledger["stations"][:LIVE_LEDGER_TOP]
+    ]
+
+    return {
+        "meta": {
+            "snapshots": cover["snapshots"],
+            "first": cover["first"],
+            "last": cover["last"],
+            "interval_minutes": cover["interval_minutes"],
+            "complete_snapshots": ledger["complete_snapshots"],
+            "missing_snapshots": cover["snapshots_with_missing_feeds"],
+            "failed_snapshots": cover["snapshots_with_failed_feeds"],
+            "lifts_snapshots": ledger["snapshots_with_lifts_feed"],
+            "gap_count": len(cover["missing"]),
+            "total_episodes": len(episodes),
+            "stations_with_outages": len(ledger["stations"]),
+            "replay_snapshots": len(window),
+            "replay_first": window[0]["captured"].isoformat(),
+            "replay_last": window[-1]["captured"].isoformat(),
+            "replay_limit": replay_limit,
+            "modes": list(MODES),
+            "attribution": ATTRIBUTION,
+        },
+        "frames": frame_rows,
+        "texts": texts,
+        "stations": stations,
+        "frame_notices": frame_notices,
+        "episodes": episodes,
+        "ledger_top": ledger_top,
+    }
+
+
+def _write_json(path, data):
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    temporary = OUT.with_suffix(".json.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".json.tmp")
     temporary.write_text(payload, encoding="utf-8")
-    temporary.replace(OUT)
+    temporary.replace(path)
+    return len(payload)
+
+
+def main():
+    fixture = build_data()
+    fixture_bytes = _write_json(OUT, fixture)
     print(
-        f"docs/data.json: {len(data['frames'])} frames, "
-        f"{len(data['stations'])} stations, "
-        f"{len(data['episodes'])} conflict episodes, "
-        f"{len(payload):,} bytes"
+        f"docs/data.json: {len(fixture['frames'])} frames, "
+        f"{len(fixture['stations'])} stations, "
+        f"{len(fixture['episodes'])} conflict episodes, "
+        f"{fixture_bytes:,} bytes"
+    )
+
+    live = build_live_data()
+    live_bytes = _write_json(LIVE_OUT, live)
+    print(
+        f"docs/live.json: {live['meta']['snapshots']} live snapshots "
+        f"({len(live['frames'])} in replay window), "
+        f"{len(live['stations'])} stations, "
+        f"{len(live['episodes'])} conflict episodes, "
+        f"{live_bytes:,} bytes"
     )
 
 

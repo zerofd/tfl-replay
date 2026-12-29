@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#f4f1e8">
   <title>tfl-replay archive explorer</title>
-  <meta name="description" content="Replay 198 captured TfL disruption snapshots by station and time.">
+  <meta name="description" content="Replay TfL disruption snapshots by station and time: verified 198-snapshot Dec 15–18 conflict archive plus continuously updated live captures.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2314428c'/%3E%3Crect x='3' y='7' width='10' height='2' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -15,13 +15,38 @@
     <div class="wrap masthead-row">
       <div>
         <a class="wordmark" href="./">tfl-replay</a>
-        <p class="standfirst">49 hours of TfL disruption feeds, kept every 15 minutes and replayed station by station.</p>
+        <p class="standfirst">Archived TfL disruption feeds replayed station by station — the verified Dec 15–18 conflict archive alongside ongoing live captures.</p>
       </div>
       <a class="repo-link" href="https://github.com/zerofd/tfl-replay">source &amp; CLI ↗</a>
     </div>
   </header>
 
   <main class="wrap">
+    <section class="archive-switch" aria-label="Archive datasets">
+      <div class="dataset-tabs" role="tablist" aria-label="Choose archive dataset">
+        <button id="tab-fixture" class="dataset-tab is-active" type="button" role="tab" aria-selected="true">
+          <span class="tab-title">Dec 15–18 fixture</span>
+          <span id="tab-fixture-meta" class="tab-meta">198 snapshots · 15-min cadence</span>
+        </button>
+        <button id="tab-live" class="dataset-tab" type="button" role="tab" aria-selected="false">
+          <span class="tab-title">Live scheduled archive</span>
+          <span id="tab-live-meta" class="tab-meta">Loading live archive…</span>
+        </button>
+      </div>
+
+      <div id="live-summary" class="panel live-panel" aria-live="polite">
+        <div class="live-head">
+          <div>
+            <p class="live-eyebrow">Live scheduled archive · <code>archive/</code></p>
+            <p id="live-headline" class="live-headline">Loading live archive status…</p>
+          </div>
+          <div id="live-actions" class="live-actions"></div>
+        </div>
+        <dl id="live-stats" class="live-stats"></dl>
+        <p id="live-note" class="hint live-note"></p>
+      </div>
+    </section>
+
     <section aria-labelledby="coverage-title">
       <div class="section-head">
         <h2 id="coverage-title">Captured archive</h2>
@@ -29,7 +54,7 @@
       </div>
       <div class="panel coverage-panel">
         <div id="coverage" class="coverage" role="img" aria-label="Archive snapshot coverage"></div>
-        <div class="coverage-axis" aria-hidden="true">
+        <div id="coverage-axis" class="coverage-axis" aria-hidden="true">
           <span>15 Dec, 23:30</span>
           <span>16 Dec, 12:00</span>
           <span>17 Dec, 00:00</span>
@@ -47,7 +72,7 @@
     <section aria-labelledby="replay-title">
       <div class="section-head">
         <h2 id="replay-title">Replay a station</h2>
-        <p class="meta-line">Filtered from the same snapshots as the CLI</p>
+        <p id="replay-meta" class="meta-line">Filtered from the same snapshots as the CLI</p>
       </div>
       <div class="panel">
         <div class="controls">
@@ -67,7 +92,7 @@
         </div>
 
         <div class="timeline-wrap">
-          <div class="timeline-labels" aria-hidden="true">
+          <div id="timeline-labels" class="timeline-labels" aria-hidden="true">
             <span>15 Dec</span>
             <span>16 Dec</span>
             <span>17 Dec</span>
@@ -103,18 +128,22 @@
     <section class="notes" aria-labelledby="notes-title">
       <h2 id="notes-title">How it works</h2>
       <p>
-        These 198 snapshots were collected every 15 minutes from 15 Dec 23:30 to 18 Dec
-        00:45 UTC; this interactive explorer stays pinned to that captured window while a
-        scheduled GitHub Action appends ongoing live captures to <code>archive/</code> in the
-        repository. The CLI filters rows whose
-        <code>fromDate</code> and <code>toDate</code> cover the requested snapshot, then
-        collapses runs of identical state into events.
+        The primary view is pinned to the verified 198-snapshot Dec 15–18 fixture
+        (<code>fixtures/archive-2026-12-15</code>, 15-minute cadence from 15 Dec 23:30 to
+        18 Dec 00:45 UTC) so the documented London Bridge and Liverpool Street contradictions
+        remain reproducible. Alongside it, a scheduled GitHub Action appends fresh live
+        snapshots to <code>archive/</code>, rebuilds <code>docs/live.json</code>, and
+        redeploys this page automatically; GitHub Actions cron throttling introduces
+        multi-hour gaps between live captures, which are disclosed explicitly and never
+        extrapolated across.
       </p>
       <p>
-        <code>conflicts</code> pairs step-free notices attached to the same station when one
-        says a place is unavailable and another recommends it, merging the same notice copied
-        across different station labels. It is a regex heuristic over what the feeds said, so
-        treat a hit as a lead to check, not travel advice.
+        The CLI and explorer filter rows whose <code>fromDate</code> and <code>toDate</code>
+        cover each snapshot, collapsing consecutive identical states into events while
+        splitting on gaps over 20 minutes. <code>conflicts</code> pairs step-free notices
+        attached to the same station when one says a place is unavailable and another
+        recommends it, merging duplicates across station labels. Treat flagged pairs as
+        evidence to check, not travel advice.
       </p>
     </section>
   </main>

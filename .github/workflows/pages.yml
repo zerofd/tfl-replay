@@ -8,7 +8,11 @@ on:
       - "build_site.py"
       - "tfl_replay.py"
       - "fixtures/**"
+      - "archive/**"
       - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["sample-tfl-feeds"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -22,12 +26,15 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
 
       - uses: actions/setup-python@v5
         with:
@@ -37,7 +44,7 @@ jobs:
         run: python build_site.py
 
       - name: Check generated data is current
-        run: git diff --exit-code -- docs/data.json
+        run: git diff --exit-code -- docs/data.json docs/live.json
 
       - uses: actions/configure-pages@v5
 
